@@ -27,7 +27,7 @@ struct Saving: Codable, Identifiable {
 
 extension Saving {
     var formattedAmount: String {
-        amount.formatted(.currency(code: "RUB"))
+        MoneyFormatter.shared.format(amount)
     }
     
     var formattedCreatedAt: String {

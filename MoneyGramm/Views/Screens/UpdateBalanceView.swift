@@ -1,10 +1,3 @@
-//
-//  UpdateBalanceView.swift
-//  MoneyGramm
-//
-//  Created by Mac on 07/07/25.
-//
-
 import SwiftUI
 
 struct UpdateBalanceView: View {
@@ -21,8 +14,14 @@ struct UpdateBalanceView: View {
         NavigationView {
             Form {
                 Section {
-                    TextField("Введите новый баланс", text: $newBalance)
-                        .keyboardType(.decimalPad)
+                    HStack {
+                        Text("$")
+                            .font(.system(size: 28, weight: .bold, design: .rounded))
+                            .foregroundColor(AppTheme.income)
+                        TextField("0.00", text: $newBalance)
+                            .font(.system(size: 28, weight: .bold, design: .rounded))
+                            .keyboardType(.decimalPad)
+                    }
                 } header: {
                     Text("Текущий баланс: \(currentBalance.formatted(.currency(code: "USD")))")
                 } footer: {
@@ -33,16 +32,13 @@ struct UpdateBalanceView: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .navigationBarLeading) {
-                    Button("Отмена") {
-                        dismiss()
-                    }
+                    Button("Отмена") { dismiss() }
                 }
-                
                 ToolbarItem(placement: .navigationBarTrailing) {
-                    Button("Сохранить") {
-                        saveBalance()
-                    }
-                    .disabled(isLoading || newBalance.isEmpty)
+                    Button("Сохранить") { saveBalance() }
+                        .fontWeight(.semibold)
+                        .foregroundColor(AppTheme.income)
+                        .disabled(isLoading || newBalance.isEmpty)
                 }
             }
             .alert("Ошибка", isPresented: $showError) {
@@ -53,7 +49,7 @@ struct UpdateBalanceView: View {
             .disabled(isLoading)
             .overlay {
                 if isLoading {
-                    ProgressView()
+                    ProgressView().tint(AppTheme.income)
                 }
             }
         }
@@ -90,4 +86,4 @@ struct UpdateBalanceView: View {
 
 #Preview {
     UpdateBalanceView(currentBalance: 1000.0)
-} 
+}

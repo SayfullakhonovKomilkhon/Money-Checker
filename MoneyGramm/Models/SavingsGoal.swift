@@ -33,11 +33,11 @@ struct SavingsGoal: Codable, Identifiable {
 
 extension SavingsGoal: GoalProtocol {
     var formattedCurrentAmount: String {
-        currentAmount.formatted(.currency(code: "USD"))
+        MoneyFormatter.shared.format(currentAmount)
     }
     
     var formattedTargetAmount: String {
-        targetAmount.formatted(.currency(code: "USD"))
+        MoneyFormatter.shared.format(targetAmount)
     }
     
     var progress: Double {
@@ -68,6 +68,6 @@ extension SavingsGoal: GoalProtocol {
     }
     
     var formattedRemainingAmount: String {
-        (targetAmount - currentAmount).formatted(.currency(code: "USD"))
+        MoneyFormatter.shared.format(targetAmount - currentAmount)
     }
 } 

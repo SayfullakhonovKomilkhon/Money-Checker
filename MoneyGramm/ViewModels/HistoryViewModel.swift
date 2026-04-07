@@ -42,7 +42,7 @@ class HistoryViewModel: ObservableObject {
     }
     
     private func checkAuthStatus() {
-        isAuthenticated = supabaseManager.isAuthenticated
+        isAuthenticated = supabaseManager.isAuthenticated || supabaseManager.isDemoMode
     }
     
     private func setupNotificationListeners() {
@@ -56,16 +56,17 @@ class HistoryViewModel: ObservableObject {
         
         // Слушаем изменения состояния авторизации
         supabaseManager.$isAuthenticated
-            .sink { [weak self] isAuthenticated in
+            .sink { [weak self] auth in
                 Task { @MainActor in
-                    self?.isAuthenticated = isAuthenticated
-                    if isAuthenticated {
-                        await self?.refreshData()
+                    guard let self else { return }
+                    let isAuth = auth || self.supabaseManager.isDemoMode
+                    self.isAuthenticated = isAuth
+                    if isAuth {
+                        await self.refreshData()
                     } else {
-                        // Сбрасываем данные при выходе из аккаунта
-                        self?.transactions = []
-                        self?.filteredTransactions = []
-                        self?.hasLoaded = false
+                        self.transactions = []
+                        self.filteredTransactions = []
+                        self.hasLoaded = false
                     }
                 }
             }

@@ -1,116 +1,77 @@
-//
-//  GoalsView.swift
-//  MoneyGramm
-//
-//  Created by Mac on 07/07/25.
-//
-
 import SwiftUI
 
 struct GoalsView: View {
     @StateObject private var viewModel = GoalsViewModel()
-    @State private var selectedGoal: (any GoalProtocol)?
+    @State private var selectedGoal: Goal?
+    @State private var selectedSavingsGoal: SavingsGoal?
+    @State private var selectedExpense: PlannedExpense?
+    @State private var selectedDebt: Debt?
+    @State private var showAddTypePicker = false
     @State private var showAddGoal = false
+    @State private var showAddSavings = false
+    @State private var showAddPlannedExpense = false
+    @State private var showAddDebt = false
     @State private var selectedTab = 0
+    @State private var appeared = false
+    
+    private let tabs = ["Цели", "Планы", "Накопления", "Долги"]
     
     var body: some View {
-        NavigationView {
-            Group {
-                if !viewModel.isAuthenticated {
-                    // Состояние для неавторизованного пользователя
-                    VStack(spacing: 24) {
-                        Spacer()
-                        
-                        Image(systemName: "target")
-                            .font(.system(size: 80))
-                            .foregroundColor(.blue)
-                        
-                        VStack(spacing: 12) {
-                            Text("Финансовые цели")
-                                .font(.title2)
-                                .fontWeight(.bold)
-                                .multilineTextAlignment(.center)
-                            
-                            Text("Войдите в аккаунт, чтобы создавать и отслеживать свои финансовые цели")
-                                .font(.subheadline)
-                                .foregroundColor(.secondary)
-                                .multilineTextAlignment(.center)
-                        }
-                        
-                        Button(action: {
-                            // Переход к настройкам для входа
-                        }) {
-                            HStack {
-                                Image(systemName: "person.circle")
-                                Text("Войти в аккаунт")
-                            }
-                            .font(.headline)
-                            .foregroundColor(.white)
-                            .frame(maxWidth: .infinity)
-                            .padding()
-                            .background(Color.blue)
-                            .cornerRadius(12)
-                        }
-                        .padding(.horizontal, 32)
-                        
-                        Spacer()
-                    }
-                    .padding()
-                } else if viewModel.isLoading {
-                    VStack(spacing: 20) {
-                        ProgressView()
-                            .scaleEffect(1.5)
-                        
-                        Text("Загрузка целей...")
-                            .font(.subheadline)
-                            .foregroundColor(.secondary)
-                    }
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                } else {
-                    VStack(spacing: 0) {
-                        // Сегментированный контрол
-                        Picker("Тип", selection: $selectedTab) {
-                            Text("Цели").tag(0)
-                            Text("Планы").tag(1)
-                            Text("Накопления").tag(2)
-                            Text("Долги").tag(3)
-                        }
-                        .pickerStyle(SegmentedPickerStyle())
-                        .padding(.horizontal)
-                        .padding(.top, 8)
-                        
-                        // Контент в зависимости от выбранной вкладки
-                        TabView(selection: $selectedTab) {
-                            goalsList.tag(0)
-                            plannedExpensesList.tag(1)
-                            savingsList.tag(2)
-                            debtsList.tag(3)
-                        }
-                        .tabViewStyle(PageTabViewStyle(indexDisplayMode: .never))
-                    }
-                    .refreshable {
-                        await viewModel.refreshData()
-                    }
-                }
-            }
-            .navigationTitle("Цели")
-            .navigationBarTitleDisplayMode(.large)
-            .toolbar {
-                ToolbarItem(placement: .navigationBarTrailing) {
-                    if viewModel.isAuthenticated {
-                        Button(action: { showAddGoal = true }) {
-                            Image(systemName: "plus")
-                        }
-                    }
-                }
+        Group {
+            if !viewModel.isAuthenticated {
+                unauthenticatedView
+            } else if viewModel.isLoading {
+                loadingView
+            } else {
+                mainContent
             }
         }
-        .navigationViewStyle(StackNavigationViewStyle())
+        .sheet(isPresented: $showAddTypePicker) {
+            AddGoalTypePicker(
+                onSelectGoal: { showAddGoal = true },
+                onSelectSavings: { showAddSavings = true },
+                onSelectPlannedExpense: { showAddPlannedExpense = true },
+                onSelectDebt: { showAddDebt = true }
+            )
+        }
         .sheet(isPresented: $showAddGoal) {
-            AddGoalView { newGoal in
-                Task {
-                    await viewModel.refreshData()
-                }
+            AddGoalView { _ in
+                Task { await viewModel.refreshData() }
+            }
+        }
+        .sheet(isPresented: $showAddSavings) {
+            AddSavingsGoalView {
+                Task { await viewModel.refreshData() }
+            }
+        }
+        .sheet(isPresented: $showAddPlannedExpense) {
+            AddPlannedExpenseView {
+                Task { await viewModel.refreshData() }
+            }
+        }
+        .sheet(isPresented: $showAddDebt) {
+            AddDebtView {
+                Task { await viewModel.refreshData() }
+            }
+        }
+        .sheet(item: $selectedGoal) { goal in
+            GoalDetailView(goal: goal) {
+                Task { await viewModel.refreshData() }
+            }
+        }
+        .sheet(item: $selectedSavingsGoal) { sg in
+            SavingsGoalDetailView(savingsGoal: sg) {
+                Task { await viewModel.refreshData() }
+            }
+        }
+        .sheet(item: $selectedExpense) { expense in
+            PlannedExpenseDetailView(expense: expense) {
+                Task { await viewModel.refreshData() }
+            }
+        }
+        .sheet(item: $selectedDebt) { debt in
+            DebtDetailView(debt: debt) {
+                Task { await viewModel.refreshData() }
             }
         }
         .task {
@@ -118,383 +79,719 @@ struct GoalsView: View {
         }
     }
     
-    private var goalsList: some View {
-        ScrollView {
-            LazyVStack(spacing: 16) {
-                if viewModel.allGoals.isEmpty {
-                    VStack(spacing: 12) {
-                        Image(systemName: "target")
-                            .font(.system(size: 40))
-                            .foregroundColor(.gray)
-                        
-                        Text("Пока нет целей")
-                            .font(.subheadline)
-                            .foregroundColor(.secondary)
-                        
-                        Text("Добавьте свою первую цель")
-                            .font(.caption)
-                            .foregroundColor(.secondary)
-                    }
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 40)
-                } else {
-                    ForEach(viewModel.allGoals, id: \.id) { goal in
-                        GoalCard(goal: goal) {
-                            selectedGoal = goal
+    // MARK: - Main Content
+    
+    private var mainContent: some View {
+        ScrollView(showsIndicators: false) {
+            VStack(spacing: 22) {
+                headerRow
+                summaryCard
+                tabSelector
+                tabContent
+            }
+            .padding(.horizontal, 16)
+            .padding(.top, 12)
+            .padding(.bottom, 28)
+        }
+        .refreshable { await viewModel.refreshData() }
+        .onAppear {
+            withAnimation(.easeOut(duration: 0.5).delay(0.1)) { appeared = true }
+        }
+    }
+    
+    // MARK: - Header
+    
+    private var headerRow: some View {
+        HStack {
+            VStack(alignment: .leading, spacing: 3) {
+                Text("ФИНАНСОВЫЕ ЦЕЛИ")
+                    .font(.caption2.weight(.semibold))
+                    .foregroundColor(.secondary)
+                    .tracking(1.5)
+                Text("Ваш прогресс")
+                    .font(.title2.weight(.bold))
+            }
+            Spacer()
+            Button(action: { showAddTypePicker = true }) {
+                ZStack {
+                    Circle()
+                        .fill(AppTheme.primaryGradient)
+                        .frame(width: 46, height: 46)
+                        .shadow(color: AppTheme.income.opacity(0.3), radius: 8)
+                    Image(systemName: "plus")
+                        .font(.body.weight(.bold))
+                        .foregroundColor(.white)
+                }
+            }
+        }
+    }
+    
+    // MARK: - Summary Card
+    
+    private var summaryCard: some View {
+        ZStack {
+            RoundedRectangle(cornerRadius: 24)
+                .fill(
+                    LinearGradient(
+                        colors: [Color(hex: "0F2027"), Color(hex: "203A43"), Color(hex: "2C5364")],
+                        startPoint: .topLeading,
+                        endPoint: .bottomTrailing
+                    )
+                )
+            
+            Circle()
+                .fill(AppTheme.income.opacity(0.06))
+                .frame(width: 160, height: 160)
+                .offset(x: 80, y: -40)
+            
+            VStack(spacing: 14) {
+                HStack(spacing: 0) {
+                    summaryItem(
+                        icon: "target",
+                        value: "\(viewModel.goals.count)",
+                        label: "Цели",
+                        color: AppTheme.accent
+                    )
+                    
+                    Rectangle().fill(.white.opacity(0.08)).frame(width: 1, height: 44)
+                    
+                    summaryItem(
+                        icon: "banknote",
+                        value: "\(viewModel.savingsGoals.count)",
+                        label: "Накопления",
+                        color: AppTheme.income
+                    )
+                    
+                    Rectangle().fill(.white.opacity(0.08)).frame(width: 1, height: 44)
+                    
+                    summaryItem(
+                        icon: "creditcard",
+                        value: "\(viewModel.debts.count)",
+                        label: "Долги",
+                        color: AppTheme.warm
+                    )
+                }
+                
+                let allGoalItems = viewModel.allGoals
+                if !allGoalItems.isEmpty {
+                    let avgProgress = allGoalItems.reduce(0.0) { $0 + $1.progress } / Double(allGoalItems.count)
+                    
+                    VStack(spacing: 6) {
+                        HStack {
+                            Text("Общий прогресс")
+                                .font(.caption2)
+                                .foregroundColor(.white.opacity(0.5))
+                            Spacer()
+                            Text("\(Int(avgProgress * 100))%")
+                                .font(.caption.weight(.bold))
+                                .foregroundColor(AppTheme.teal)
                         }
+                        
+                        GeometryReader { geo in
+                            ZStack(alignment: .leading) {
+                                RoundedRectangle(cornerRadius: 4)
+                                    .fill(.white.opacity(0.1))
+                                    .frame(height: 6)
+                                RoundedRectangle(cornerRadius: 4)
+                                    .fill(
+                                        LinearGradient(
+                                            colors: [AppTheme.teal, AppTheme.income],
+                                            startPoint: .leading, endPoint: .trailing
+                                        )
+                                    )
+                                    .frame(width: max(geo.size.width * avgProgress, 0), height: 6)
+                            }
+                        }
+                        .frame(height: 6)
                     }
                 }
             }
-            .padding(.horizontal)
-            .padding(.top, 8)
-            .padding(.bottom, 20)
+            .padding(22)
+        }
+        .clipShape(RoundedRectangle(cornerRadius: 24))
+        .shadow(color: Color(hex: "2C5364").opacity(0.4), radius: 20, x: 0, y: 10)
+    }
+    
+    private func summaryItem(icon: String, value: String, label: String, color: Color) -> some View {
+        VStack(spacing: 6) {
+            ZStack {
+                Circle().fill(color.opacity(0.15)).frame(width: 30, height: 30)
+                Image(systemName: icon).font(.caption2.weight(.bold)).foregroundColor(color)
+            }
+            Text(value)
+                .font(.title3.weight(.bold))
+                .foregroundColor(.white)
+            Text(label)
+                .font(.caption2)
+                .foregroundColor(.white.opacity(0.45))
+        }
+        .frame(maxWidth: .infinity)
+    }
+    
+    // MARK: - Tab Selector
+    
+    private var tabSelector: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                ForEach(0..<tabs.count, id: \.self) { index in
+                    Button {
+                        withAnimation(.spring(response: 0.35, dampingFraction: 0.8)) {
+                            selectedTab = index
+                        }
+                    } label: {
+                        Text(tabs[index])
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundColor(selectedTab == index ? .white : .secondary)
+                            .padding(.horizontal, 20)
+                            .padding(.vertical, 10)
+                            .background(
+                                Group {
+                                    if selectedTab == index {
+                                        Capsule().fill(AppTheme.accentGradient)
+                                            .shadow(color: AppTheme.accent.opacity(0.3), radius: 6, y: 3)
+                                    } else {
+                                        Capsule().fill(Color(.systemGray6))
+                                    }
+                                }
+                            )
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+        }
+    }
+    
+    // MARK: - Tab Content
+    
+    @ViewBuilder
+    private var tabContent: some View {
+        switch selectedTab {
+        case 0: goalsList
+        case 1: plannedExpensesList
+        case 2: savingsList
+        case 3: debtsList
+        default: goalsList
+        }
+    }
+    
+    private var goalsList: some View {
+        VStack(spacing: 14) {
+            if viewModel.goals.isEmpty && viewModel.savingsGoals.isEmpty {
+                emptyState(icon: "target", title: "Пока нет целей", subtitle: "Нажмите + чтобы добавить первую цель")
+            } else {
+                ForEach(viewModel.goals) { goal in
+                    GoalCard(goal: goal) { selectedGoal = goal }
+                }
+                ForEach(viewModel.savingsGoals) { sg in
+                    GoalsSavingsCard(savingsGoal: sg) { selectedSavingsGoal = sg }
+                }
+            }
         }
     }
     
     private var plannedExpensesList: some View {
-        ScrollView {
-            LazyVStack(spacing: 16) {
-                if viewModel.plannedExpenses.isEmpty {
-                    VStack(spacing: 12) {
-                        Image(systemName: "calendar")
-                            .font(.system(size: 40))
-                            .foregroundColor(.gray)
-                        
-                        Text("Пока нет запланированных трат")
-                            .font(.subheadline)
-                            .foregroundColor(.secondary)
-                        
-                        Text("Добавьте планируемые расходы")
-                            .font(.caption)
-                            .foregroundColor(.secondary)
-                    }
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 40)
-                } else {
-                    ForEach(viewModel.plannedExpenses) { expense in
-                        PlannedExpenseCard(expense: expense)
-                    }
+        VStack(spacing: 14) {
+            if viewModel.plannedExpenses.isEmpty {
+                emptyState(icon: "calendar.badge.clock", title: "Нет запланированных трат", subtitle: "Планируйте крупные расходы заранее")
+            } else {
+                ForEach(viewModel.plannedExpenses) { expense in
+                    PlannedExpenseCard(expense: expense) { selectedExpense = expense }
                 }
             }
-            .padding(.horizontal)
-            .padding(.top, 8)
-            .padding(.bottom, 20)
         }
     }
     
     private var savingsList: some View {
-        ScrollView {
-            LazyVStack(spacing: 16) {
-                if viewModel.savings.isEmpty {
-                    VStack(spacing: 12) {
-                        Image(systemName: "banknote")
-                            .font(.system(size: 40))
-                            .foregroundColor(.gray)
-                        
-                        Text("Пока нет накоплений")
-                            .font(.subheadline)
-                            .foregroundColor(.secondary)
-                        
-                        Text("Начните копить деньги")
-                            .font(.caption)
-                            .foregroundColor(.secondary)
-                    }
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 40)
-                } else {
-                    ForEach(viewModel.savings) { saving in
-                        SavingCard(saving: saving)
-                    }
+        VStack(spacing: 14) {
+            if viewModel.savings.isEmpty {
+                emptyState(icon: "banknote", title: "Нет накоплений", subtitle: "Начните откладывать уже сегодня")
+            } else {
+                ForEach(viewModel.savings) { saving in
+                    SavingCard(saving: saving)
                 }
             }
-            .padding(.horizontal)
-            .padding(.top, 8)
-            .padding(.bottom, 20)
         }
     }
     
     private var debtsList: some View {
-        ScrollView {
-            LazyVStack(spacing: 16) {
-                if viewModel.debts.isEmpty {
-                    VStack(spacing: 12) {
-                        Image(systemName: "creditcard")
-                            .font(.system(size: 40))
-                            .foregroundColor(.gray)
-                        
-                        Text("Пока нет долгов")
-                            .font(.subheadline)
-                            .foregroundColor(.secondary)
-                        
-                        Text("Это хорошая новость!")
-                            .font(.caption)
-                            .foregroundColor(.secondary)
-                    }
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 40)
-                } else {
-                    ForEach(viewModel.debts) { debt in
-                        DebtCard(debt: debt)
-                    }
+        VStack(spacing: 14) {
+            if viewModel.debts.isEmpty {
+                emptyState(icon: "checkmark.seal.fill", title: "Нет долгов", subtitle: "Отлично! Так держать!")
+            } else {
+                ForEach(viewModel.debts) { debt in
+                    DebtCard(debt: debt) { selectedDebt = debt }
                 }
             }
-            .padding(.horizontal)
-            .padding(.top, 8)
-            .padding(.bottom, 20)
         }
+    }
+    
+    private func emptyState(icon: String, title: String, subtitle: String) -> some View {
+        VStack(spacing: 16) {
+            ZStack {
+                Circle()
+                    .stroke(Color(.systemGray5), style: StrokeStyle(lineWidth: 6, dash: [8, 6]))
+                    .frame(width: 80, height: 80)
+                Image(systemName: icon)
+                    .font(.system(size: 30))
+                    .foregroundStyle(AppTheme.primaryGradient)
+            }
+            Text(title)
+                .font(.subheadline.weight(.medium))
+            Text(subtitle)
+                .font(.caption)
+                .foregroundColor(.secondary)
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 40)
+    }
+    
+    // MARK: - Other States
+    
+    private var unauthenticatedView: some View {
+        VStack(spacing: 28) {
+            Spacer()
+            ZStack {
+                Circle().fill(AppTheme.primaryGradient.opacity(0.15)).frame(width: 110, height: 110)
+                Image(systemName: "target")
+                    .font(.system(size: 50)).foregroundStyle(AppTheme.primaryGradient)
+            }
+            VStack(spacing: 10) {
+                Text("Финансовые цели").font(.title.weight(.bold))
+                Text("Войдите, чтобы создавать и отслеживать цели")
+                    .font(.subheadline).foregroundColor(.secondary).multilineTextAlignment(.center)
+            }
+            AccentButton("Войти в аккаунт", icon: "person.circle") { }
+                .padding(.horizontal, 40)
+            Spacer()
+        }
+        .padding()
+    }
+    
+    private var loadingView: some View {
+        VStack(spacing: 20) {
+            ProgressView().scaleEffect(1.5).tint(AppTheme.income)
+            Text("Загрузка целей...")
+                .font(.subheadline).foregroundColor(.secondary)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 }
 
-// MARK: - Supporting Views
+// MARK: - Goal Card
+
 struct GoalCard: View {
-    let goal: any GoalProtocol
+    let goal: Goal
     let onTap: () -> Void
     
     var body: some View {
         Button(action: onTap) {
-            VStack(spacing: 16) {
-                // Заголовок и прогресс
+            VStack(spacing: 14) {
                 HStack {
                     VStack(alignment: .leading, spacing: 4) {
                         Text(goal.title)
-                            .font(.headline)
-                            .fontWeight(.semibold)
+                            .font(.headline.weight(.bold))
                             .foregroundColor(.primary)
-                        
                         Text("\(goal.progressPercentage)% завершено")
-                            .font(.subheadline)
-                            .foregroundColor(.secondary)
-                    }
-                    
-                    Spacer()
-                    
-                    // Иконка статуса
-                    Image(systemName: goal.isCompleted ? "checkmark.circle.fill" : "target")
-                        .font(.title2)
-                        .foregroundColor(goal.isCompleted ? .green : .blue)
-                }
-                
-                // Прогресс бар
-                ProgressView(value: goal.progress)
-                    .progressViewStyle(LinearProgressViewStyle(tint: goal.isCompleted ? .green : .blue))
-                    .scaleEffect(x: 1, y: 2, anchor: .center)
-                
-                // Финансовая информация
-                HStack {
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text("Текущая сумма")
                             .font(.caption)
                             .foregroundColor(.secondary)
-                        
-                        Text(goal.formattedCurrentAmount)
-                            .font(.subheadline)
-                            .fontWeight(.semibold)
                     }
-                    
                     Spacer()
-                    
-                    VStack(alignment: .trailing, spacing: 4) {
-                        Text("Цель")
-                            .font(.caption)
-                            .foregroundColor(.secondary)
-                        
-                        Text(goal.formattedTargetAmount)
-                            .font(.subheadline)
-                            .fontWeight(.semibold)
+                    ZStack {
+                        Circle()
+                            .fill(goal.isCompleted ? AppTheme.income.opacity(0.15) : AppTheme.accent.opacity(0.15))
+                            .frame(width: 44, height: 44)
+                        Image(systemName: goal.isCompleted ? "checkmark.circle.fill" : "target")
+                            .font(.body.weight(.semibold))
+                            .foregroundColor(goal.isCompleted ? AppTheme.income : AppTheme.accent)
                     }
                 }
                 
-                // Дата и остаток
-                HStack {
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text("Срок")
-                            .font(.caption)
-                            .foregroundColor(.secondary)
-                        
-                        Text(goal.formattedDueDate)
-                            .font(.caption2)
-                            .fontWeight(.medium)
+                GeometryReader { geo in
+                    ZStack(alignment: .leading) {
+                        RoundedRectangle(cornerRadius: 5)
+                            .fill(Color(.systemGray5))
+                            .frame(height: 8)
+                        RoundedRectangle(cornerRadius: 5)
+                            .fill(goal.isCompleted ? AppTheme.primaryGradient : AppTheme.accentGradient)
+                            .frame(width: max(geo.size.width * goal.progress, 0), height: 8)
                     }
-                    
+                }
+                .frame(height: 8)
+                
+                HStack {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Текущая").font(.caption2).foregroundColor(.secondary)
+                        Text(MoneyFormatter.shared.format(goal.currentAmount))
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundColor(AppTheme.teal)
+                    }
                     Spacer()
-                    
+                    VStack(alignment: .trailing, spacing: 2) {
+                        Text("Цель").font(.caption2).foregroundColor(.secondary)
+                        Text(MoneyFormatter.shared.format(goal.targetAmount))
+                            .font(.subheadline.weight(.semibold))
+                    }
+                }
+                
+                HStack {
+                    Label(goal.formattedDueDate, systemImage: "calendar")
+                        .font(.caption2)
+                        .foregroundColor(.secondary)
+                    Spacer()
                     if !goal.isCompleted {
-                        VStack(alignment: .trailing, spacing: 4) {
-                            Text("Осталось")
-                                .font(.caption)
-                                .foregroundColor(.secondary)
-                            
-                            Text(goal.formattedRemainingAmount)
-                                .font(.caption2)
-                                .fontWeight(.medium)
-                                .foregroundColor(.orange)
-                        }
-                    }
-                    
-                    VStack(alignment: .trailing, spacing: 4) {
-                        Text("Дней")
-                            .font(.caption)
-                            .foregroundColor(.secondary)
-                        
-                        Text("\(goal.daysRemaining)")
-                            .font(.caption2)
-                            .fontWeight(.medium)
-                            .foregroundColor(goal.daysRemaining < 30 ? .red : .primary)
+                        Text("\(goal.daysRemaining) дн.")
+                            .font(.caption2.weight(.bold))
+                            .foregroundColor(goal.daysRemaining < 30 ? AppTheme.expense : AppTheme.teal)
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 4)
+                            .background(
+                                Capsule().fill(goal.daysRemaining < 30 ? AppTheme.expense.opacity(0.1) : AppTheme.teal.opacity(0.1))
+                            )
+                    } else {
+                        Text("Выполнено")
+                            .font(.caption2.weight(.bold))
+                            .foregroundColor(AppTheme.income)
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 4)
+                            .background(Capsule().fill(AppTheme.income.opacity(0.1)))
                     }
                 }
             }
-            .padding()
-            .background(Color(.systemBackground))
-            .cornerRadius(16)
-            .shadow(color: Color.black.opacity(0.1), radius: 4, x: 0, y: 2)
+            .padding(18)
+            .background(
+                RoundedRectangle(cornerRadius: AppTheme.cardRadius)
+                    .fill(Color(.systemBackground))
+                    .shadow(color: .black.opacity(0.06), radius: 16, x: 0, y: 6)
+            )
         }
         .buttonStyle(PlainButtonStyle())
     }
 }
 
-struct PlannedExpenseCard: View {
-    let expense: PlannedExpense
+// MARK: - Savings Goal Card (Goals Tab)
+
+struct GoalsSavingsCard: View {
+    let savingsGoal: SavingsGoal
+    let onTap: () -> Void
     
     var body: some View {
-        HStack(spacing: 16) {
-            // Иконка
-            Image(systemName: "calendar.circle.fill")
-                .font(.title2)
-                .foregroundColor(expense.isUpcoming ? .orange : .gray)
-            
-            VStack(alignment: .leading, spacing: 4) {
-                Text(expense.title)
-                    .font(.headline)
-                    .fontWeight(.semibold)
+        Button(action: onTap) {
+            VStack(spacing: 14) {
+                HStack {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(savingsGoal.title)
+                            .font(.headline.weight(.bold))
+                            .foregroundColor(.primary)
+                        Text("\(savingsGoal.progressPercentage)% накоплено")
+                            .font(.caption)
+                            .foregroundColor(.secondary)
+                    }
+                    Spacer()
+                    ZStack {
+                        Circle()
+                            .fill(AppTheme.income.opacity(0.15))
+                            .frame(width: 44, height: 44)
+                        Image(systemName: "leaf.fill")
+                            .font(.body.weight(.semibold))
+                            .foregroundColor(AppTheme.income)
+                    }
+                }
                 
-                Text(expense.formattedDate)
-                    .font(.subheadline)
-                    .foregroundColor(.secondary)
+                GeometryReader { geo in
+                    ZStack(alignment: .leading) {
+                        RoundedRectangle(cornerRadius: 5)
+                            .fill(Color(.systemGray5))
+                            .frame(height: 8)
+                        RoundedRectangle(cornerRadius: 5)
+                            .fill(AppTheme.primaryGradient)
+                            .frame(width: max(geo.size.width * savingsGoal.progress, 0), height: 8)
+                    }
+                }
+                .frame(height: 8)
                 
-                if expense.isUpcoming {
-                    Text("Через \(expense.daysUntil) дней")
-                        .font(.caption)
-                        .foregroundColor(.orange)
+                HStack {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Накоплено").font(.caption2).foregroundColor(.secondary)
+                        Text(MoneyFormatter.shared.format(savingsGoal.currentAmount))
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundColor(AppTheme.teal)
+                    }
+                    Spacer()
+                    VStack(alignment: .trailing, spacing: 2) {
+                        Text("Цель").font(.caption2).foregroundColor(.secondary)
+                        Text(MoneyFormatter.shared.format(savingsGoal.targetAmount))
+                            .font(.subheadline.weight(.semibold))
+                    }
+                }
+                
+                HStack {
+                    Label(savingsGoal.formattedDueDate, systemImage: "calendar")
+                        .font(.caption2)
+                        .foregroundColor(.secondary)
+                    Spacer()
+                    Text(MoneyFormatter.shared.format(savingsGoal.monthlyContribution) + "/мес")
+                        .font(.caption2.weight(.bold))
+                        .foregroundColor(AppTheme.income)
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 4)
+                        .background(Capsule().fill(AppTheme.income.opacity(0.1)))
                 }
             }
-            
-            Spacer()
-            
-            VStack(alignment: .trailing, spacing: 4) {
-                Text(expense.formattedAmount)
-                    .font(.headline)
-                    .fontWeight(.semibold)
-                
-                if expense.notificationEnabled {
-                    Image(systemName: "bell.fill")
-                        .font(.caption)
-                        .foregroundColor(.blue)
-                }
-            }
+            .padding(18)
+            .background(
+                RoundedRectangle(cornerRadius: AppTheme.cardRadius)
+                    .fill(Color(.systemBackground))
+                    .shadow(color: .black.opacity(0.06), radius: 16, x: 0, y: 6)
+            )
         }
-        .padding()
-        .background(Color(.systemBackground))
-        .cornerRadius(16)
-        .shadow(color: Color.black.opacity(0.1), radius: 4, x: 0, y: 2)
+        .buttonStyle(PlainButtonStyle())
     }
 }
+
+// MARK: - Planned Expense Card
+
+struct PlannedExpenseCard: View {
+    let expense: PlannedExpense
+    let onTap: () -> Void
+    
+    private var accentColor: Color {
+        expense.isPaid ? AppTheme.income : (expense.isUpcoming ? AppTheme.warm : AppTheme.expense)
+    }
+    
+    var body: some View {
+        Button(action: onTap) {
+            VStack(spacing: 14) {
+                HStack {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(expense.title)
+                            .font(.headline.weight(.bold))
+                            .foregroundColor(.primary)
+                        Text(expense.isPaid ? "Оплачено" : (expense.isUpcoming ? "Предстоящий расход" : "Срок прошёл"))
+                            .font(.caption)
+                            .foregroundColor(accentColor)
+                    }
+                    Spacer()
+                    ZStack {
+                        Circle()
+                            .fill(accentColor.opacity(0.15))
+                            .frame(width: 44, height: 44)
+                        Image(systemName: expense.isPaid ? "checkmark.circle.fill" : (expense.isUpcoming ? "calendar.badge.clock" : "calendar.badge.exclamationmark"))
+                            .font(.body.weight(.semibold))
+                            .foregroundColor(accentColor)
+                    }
+                }
+                
+                GeometryReader { geo in
+                    ZStack(alignment: .leading) {
+                        RoundedRectangle(cornerRadius: 5)
+                            .fill(Color(.systemGray5))
+                            .frame(height: 8)
+                        RoundedRectangle(cornerRadius: 5)
+                            .fill(accentColor.gradient)
+                            .frame(width: max(geo.size.width * expense.progress, 0), height: 8)
+                            .animation(.easeInOut(duration: 0.4), value: expense.progress)
+                    }
+                }
+                .frame(height: 8)
+                
+                HStack {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Оплачено").font(.caption2).foregroundColor(.secondary)
+                        Text(MoneyFormatter.shared.format(expense.paidAmount))
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundColor(accentColor)
+                    }
+                    Spacer()
+                    VStack(alignment: .trailing, spacing: 2) {
+                        Text("Всего").font(.caption2).foregroundColor(.secondary)
+                        Text(MoneyFormatter.shared.format(expense.amount))
+                            .font(.subheadline.weight(.semibold))
+                    }
+                }
+                
+                HStack {
+                    Label(expense.formattedDate, systemImage: "calendar")
+                        .font(.caption2)
+                        .foregroundColor(.secondary)
+                    Spacer()
+                    
+                    Text(expense.isPaid ? "Оплачено" : (expense.isUpcoming ? "через \(expense.daysUntil) дн." : "Просрочено"))
+                        .font(.caption2.weight(.bold))
+                        .foregroundColor(accentColor)
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 4)
+                        .background(Capsule().fill(accentColor.opacity(0.1)))
+                }
+            }
+            .padding(18)
+            .background(
+                RoundedRectangle(cornerRadius: AppTheme.cardRadius)
+                    .fill(Color(.systemBackground))
+                    .shadow(color: .black.opacity(0.06), radius: 16, x: 0, y: 6)
+            )
+        }
+        .buttonStyle(PlainButtonStyle())
+    }
+}
+
+// MARK: - Saving Card
 
 struct SavingCard: View {
     let saving: Saving
     
     var body: some View {
-        HStack(spacing: 16) {
-            // Иконка типа накопления
-            Image(systemName: "banknote.fill")
-                .font(.title2)
-                .foregroundColor(.green)
-            
-            VStack(alignment: .leading, spacing: 4) {
-                Text(saving.title)
-                    .font(.headline)
-                    .fontWeight(.semibold)
-                
-                Text(saving.savingTypeDisplayName)
-                    .font(.subheadline)
-                    .foregroundColor(.secondary)
-                
-                Text(saving.formattedCreatedAt)
-                    .font(.caption)
-                    .foregroundColor(.secondary)
-            }
-            
-            Spacer()
-            
-            Text(saving.formattedAmount)
-                .font(.headline)
-                .fontWeight(.semibold)
-                .foregroundColor(.green)
-        }
-        .padding()
-        .background(Color(.systemBackground))
-        .cornerRadius(16)
-        .shadow(color: Color.black.opacity(0.1), radius: 4, x: 0, y: 2)
-    }
-}
-
-struct DebtCard: View {
-    let debt: Debt
-    
-    var body: some View {
-        HStack(spacing: 16) {
-            // Иконка статуса долга
-            Image(systemName: debt.isOverdue ? "exclamationmark.triangle.fill" : "creditcard.fill")
-                .font(.title2)
-                .foregroundColor(debt.isOverdue ? .red : .blue)
-            
-            VStack(alignment: .leading, spacing: 4) {
-                Text(debt.title)
-                    .font(.headline)
-                    .fontWeight(.semibold)
-                
-                Text(debt.debtStatusDisplayName)
-                    .font(.subheadline)
-                    .foregroundColor(statusColor(for: debt.status))
-                
-                Text("До \(debt.formattedDueDate)")
-                    .font(.caption)
-                    .foregroundColor(.secondary)
-                
-                if debt.daysUntilDue > 0 {
-                    Text("Осталось \(debt.daysUntilDue) дней")
+        VStack(spacing: 14) {
+            HStack {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(saving.title)
+                        .font(.headline.weight(.bold))
+                        .foregroundColor(.primary)
+                    Text(saving.savingTypeDisplayName)
                         .font(.caption)
-                        .foregroundColor(debt.daysUntilDue < 7 ? .red : .orange)
-                } else if debt.isOverdue {
-                    Text("Просрочено")
-                        .font(.caption)
-                        .foregroundColor(.red)
+                        .foregroundColor(.secondary)
+                }
+                Spacer()
+                ZStack {
+                    Circle()
+                        .fill(AppTheme.income.opacity(0.15))
+                        .frame(width: 44, height: 44)
+                    Image(systemName: "banknote.fill")
+                        .font(.body.weight(.semibold))
+                        .foregroundColor(AppTheme.income)
                 }
             }
             
-            Spacer()
-            
-            Text(debt.formattedAmount)
-                .font(.headline)
-                .fontWeight(.semibold)
-                .foregroundColor(debt.isOverdue ? .red : .primary)
+            HStack {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Сумма").font(.caption2).foregroundColor(.secondary)
+                    Text(MoneyFormatter.shared.format(saving.amount))
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundColor(AppTheme.income)
+                }
+                Spacer()
+                VStack(alignment: .trailing, spacing: 2) {
+                    Text("Дата").font(.caption2).foregroundColor(.secondary)
+                    Text(saving.formattedCreatedAt)
+                        .font(.subheadline.weight(.semibold))
+                }
+            }
         }
-        .padding()
-        .background(Color(.systemBackground))
-        .cornerRadius(16)
-        .shadow(color: Color.black.opacity(0.1), radius: 4, x: 0, y: 2)
+        .padding(18)
+        .background(
+            RoundedRectangle(cornerRadius: AppTheme.cardRadius)
+                .fill(Color(.systemBackground))
+                .shadow(color: .black.opacity(0.06), radius: 16, x: 0, y: 6)
+        )
+    }
+}
+
+// MARK: - Debt Card
+
+struct DebtCard: View {
+    let debt: Debt
+    let onTap: () -> Void
+    
+    private var accentColor: Color {
+        if debt.isPaid { return AppTheme.income }
+        if debt.isOverdue { return AppTheme.expense }
+        if debt.paidAmount > 0 { return AppTheme.warm }
+        return AppTheme.accent
     }
     
-    private func statusColor(for status: String) -> Color {
-        switch status.lowercased() {
-        case "paid": return .green
-        case "overdue": return .red
-        case "partial": return .orange
-        default: return .secondary
+    var body: some View {
+        Button(action: onTap) {
+            VStack(spacing: 14) {
+                HStack {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(debt.title)
+                            .font(.headline.weight(.bold))
+                            .foregroundColor(.primary)
+                        Text(debt.debtStatusDisplayName)
+                            .font(.caption)
+                            .foregroundColor(accentColor)
+                    }
+                    Spacer()
+                    ZStack {
+                        Circle()
+                            .fill(accentColor.opacity(0.15))
+                            .frame(width: 44, height: 44)
+                        Image(systemName: debt.isPaid ? "checkmark.circle.fill" : (debt.isOverdue ? "exclamationmark.triangle.fill" : "creditcard.fill"))
+                            .font(.body.weight(.semibold))
+                            .foregroundColor(accentColor)
+                    }
+                }
+                
+                GeometryReader { geo in
+                    ZStack(alignment: .leading) {
+                        RoundedRectangle(cornerRadius: 5)
+                            .fill(Color(.systemGray5))
+                            .frame(height: 8)
+                        RoundedRectangle(cornerRadius: 5)
+                            .fill(accentColor.gradient)
+                            .frame(width: max(geo.size.width * debt.progress, 0), height: 8)
+                            .animation(.easeInOut(duration: 0.4), value: debt.progress)
+                    }
+                }
+                .frame(height: 8)
+                
+                HStack {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Оплачено").font(.caption2).foregroundColor(.secondary)
+                        Text(MoneyFormatter.shared.format(debt.paidAmount))
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundColor(accentColor)
+                    }
+                    Spacer()
+                    VStack(alignment: .trailing, spacing: 2) {
+                        Text("Сумма долга").font(.caption2).foregroundColor(.secondary)
+                        Text(MoneyFormatter.shared.format(debt.amount))
+                            .font(.subheadline.weight(.semibold))
+                    }
+                }
+                
+                HStack {
+                    Label(debt.formattedDueDate, systemImage: "calendar")
+                        .font(.caption2)
+                        .foregroundColor(.secondary)
+                    Spacer()
+                    
+                    if debt.isPaid {
+                        Text("Погашен")
+                            .font(.caption2.weight(.bold))
+                            .foregroundColor(AppTheme.income)
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 4)
+                            .background(Capsule().fill(AppTheme.income.opacity(0.1)))
+                    } else if debt.isOverdue {
+                        Text("Просрочено")
+                            .font(.caption2.weight(.bold))
+                            .foregroundColor(AppTheme.expense)
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 4)
+                            .background(Capsule().fill(AppTheme.expense.opacity(0.1)))
+                    } else {
+                        Text("\(debt.daysUntilDue) дн.")
+                            .font(.caption2.weight(.bold))
+                            .foregroundColor(debt.daysUntilDue < 7 ? AppTheme.expense : AppTheme.teal)
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 4)
+                            .background(
+                                Capsule().fill((debt.daysUntilDue < 7 ? AppTheme.expense : AppTheme.teal).opacity(0.1))
+                            )
+                    }
+                }
+            }
+            .padding(18)
+            .background(
+                RoundedRectangle(cornerRadius: AppTheme.cardRadius)
+                    .fill(Color(.systemBackground))
+                    .shadow(color: .black.opacity(0.06), radius: 16, x: 0, y: 6)
+            )
         }
+        .buttonStyle(PlainButtonStyle())
     }
 }
 
 #Preview {
     GoalsView()
-} 
-
+}

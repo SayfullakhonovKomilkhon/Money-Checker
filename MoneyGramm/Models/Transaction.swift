@@ -1,10 +1,3 @@
-//
-//  Transaction.swift
-//  MoneyGramm
-//
-//  Created by Mac on 07/07/25.
-//
-
 import Foundation
 import SwiftUI
 
@@ -65,17 +58,15 @@ struct Transaction: Codable, Identifiable {
     }
 }
 
-// MARK: - Helper Extensions
 extension Transaction {
     var formattedAmount: String {
-        amount.formatted(.currency(code: "USD"))
+        MoneyFormatter.shared.format(amount)
     }
     
     var formattedDate: String {
         let formatter = DateFormatter()
         formatter.dateStyle = .medium
         formatter.timeStyle = .short
-        formatter.locale = Locale(identifier: "en_US")
         return formatter.string(from: transactionDate)
     }
     
@@ -120,14 +111,13 @@ struct TransactionWithCategory: Codable, Identifiable {
 
 extension TransactionWithCategory {
     var formattedAmount: String {
-        amount.formatted(.currency(code: "USD"))
+        MoneyFormatter.shared.format(amount)
     }
     
     var formattedDate: String {
         let formatter = DateFormatter()
         formatter.dateStyle = .medium
         formatter.timeStyle = .short
-        formatter.locale = Locale(identifier: "en_US")
         return formatter.string(from: transactionDate)
     }
     
@@ -136,4 +126,24 @@ extension TransactionWithCategory {
         formatter.dateFormat = "MMM dd"
         return formatter.string(from: transactionDate)
     }
-} 
+}
+
+// MARK: - Global Money Formatter
+
+class MoneyFormatter {
+    static let shared = MoneyFormatter()
+    
+    func format(_ amount: Double, currencyCode: String? = nil) -> String {
+        let code = currencyCode ?? (UserDefaults.standard.string(forKey: "primaryCurrencyCode") ?? "USD")
+        let formatter = NumberFormatter()
+        formatter.numberStyle = .currency
+        formatter.currencyCode = code
+        formatter.groupingSeparator = " "
+        formatter.usesGroupingSeparator = true
+        
+        let noDecimals = ["UZS", "KRW", "JPY", "KZT", "VND", "CLP"]
+        formatter.maximumFractionDigits = noDecimals.contains(code) ? 0 : 2
+        
+        return formatter.string(from: NSNumber(value: amount)) ?? "\(amount)"
+    }
+}

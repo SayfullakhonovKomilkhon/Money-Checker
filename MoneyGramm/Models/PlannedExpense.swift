@@ -12,6 +12,7 @@ struct PlannedExpense: Codable, Identifiable {
     let userId: UUID
     var title: String
     var amount: Double
+    var paidAmount: Double
     let date: String
     var notificationEnabled: Bool
 
@@ -20,14 +21,50 @@ struct PlannedExpense: Codable, Identifiable {
         case userId = "user_id"
         case title
         case amount
+        case paidAmount = "paid_amount"
         case date
         case notificationEnabled = "notification_enabled"
+    }
+    
+    init(id: UUID, userId: UUID, title: String, amount: Double, paidAmount: Double = 0, date: String, notificationEnabled: Bool) {
+        self.id = id
+        self.userId = userId
+        self.title = title
+        self.amount = amount
+        self.paidAmount = paidAmount
+        self.date = date
+        self.notificationEnabled = notificationEnabled
     }
 }
 
 extension PlannedExpense {
     var formattedAmount: String {
-        amount.formatted(.currency(code: "RUB"))
+        MoneyFormatter.shared.format(amount)
+    }
+    
+    var formattedPaidAmount: String {
+        MoneyFormatter.shared.format(paidAmount)
+    }
+    
+    var remainingAmount: Double {
+        max(amount - paidAmount, 0)
+    }
+    
+    var formattedRemainingAmount: String {
+        MoneyFormatter.shared.format(remainingAmount)
+    }
+    
+    var progress: Double {
+        guard amount > 0 else { return 0 }
+        return min(paidAmount / amount, 1.0)
+    }
+    
+    var progressPercentage: Int {
+        Int(progress * 100)
+    }
+    
+    var isPaid: Bool {
+        paidAmount >= amount
     }
     
     var formattedDate: String {

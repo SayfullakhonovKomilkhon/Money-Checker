@@ -1,18 +1,16 @@
-//
-//  ContentView.swift
-//  MoneyGramm
-//
-//  Created by Mac on 07/07/25.
-//
-
 import SwiftUI
 
 struct ContentView: View {
     @StateObject private var supabaseManager = SupabaseManager.shared
+    @StateObject private var currencyManager = CurrencyManager.shared
     
     var body: some View {
         if supabaseManager.isAuthenticated || supabaseManager.isDemoMode {
-            MainTabView()
+            if !currencyManager.hasSelectedCurrency {
+                CurrencyPickerView()
+            } else {
+                MainTabView()
+            }
         } else {
             LoginView()
         }

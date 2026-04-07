@@ -43,11 +43,11 @@ extension Goal: GoalProtocol {
     }
     
     var formattedCurrentAmount: String {
-        currentAmount.formatted(.currency(code: "USD"))
+        MoneyFormatter.shared.format(currentAmount)
     }
     
     var formattedTargetAmount: String {
-        targetAmount.formatted(.currency(code: "USD"))
+        MoneyFormatter.shared.format(targetAmount)
     }
     
     var progress: Double {
@@ -75,6 +75,6 @@ extension Goal: GoalProtocol {
     }
     
     var formattedRemainingAmount: String {
-        (targetAmount - currentAmount).formatted(.currency(code: "USD"))
+        MoneyFormatter.shared.format(targetAmount - currentAmount)
     }
 } 

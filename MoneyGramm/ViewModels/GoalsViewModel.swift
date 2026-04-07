@@ -29,7 +29,7 @@ class GoalsViewModel: ObservableObject {
     }
     
     private func checkAuthStatus() {
-        isAuthenticated = supabaseManager.isAuthenticated
+        isAuthenticated = supabaseManager.isAuthenticated || supabaseManager.isDemoMode
     }
     
     private func setupNotificationListeners() {
@@ -43,19 +43,20 @@ class GoalsViewModel: ObservableObject {
         
         // Слушаем изменения состояния авторизации
         supabaseManager.$isAuthenticated
-            .sink { [weak self] isAuthenticated in
+            .sink { [weak self] auth in
                 Task { @MainActor in
-                    self?.isAuthenticated = isAuthenticated
-                    if isAuthenticated {
-                        await self?.refreshData()
+                    guard let self else { return }
+                    let isAuth = auth || self.supabaseManager.isDemoMode
+                    self.isAuthenticated = isAuth
+                    if isAuth {
+                        await self.refreshData()
                     } else {
-                        // Сбрасываем данные при выходе из аккаунта
-                        self?.goals = []
-                        self?.savingsGoals = []
-                        self?.plannedExpenses = []
-                        self?.savings = []
-                        self?.debts = []
-                        self?.hasLoaded = false
+                        self.goals = []
+                        self.savingsGoals = []
+                        self.plannedExpenses = []
+                        self.savings = []
+                        self.debts = []
+                        self.hasLoaded = false
                     }
                 }
             }
@@ -82,21 +83,17 @@ class GoalsViewModel: ObservableObject {
             hasLoaded = true
         }
         
-        do {
-            async let goalsResult = supabaseManager.fetchGoals()
-            async let savingsGoalsResult = supabaseManager.fetchSavings()
-            
-            goals = await goalsResult
-            savingsGoals = await savingsGoalsResult
-            
-            // Пока не используем остальные типы данных
-            plannedExpenses = []
-            savings = []
-            debts = []
-            
-        } catch {
-            print("Error loading goals data: \(error)")
-        }
+        async let goalsResult = supabaseManager.fetchGoals()
+        async let savingsGoalsResult = supabaseManager.fetchSavings()
+        async let plannedResult = supabaseManager.fetchPlannedExpenses()
+        async let savingsItemsResult = supabaseManager.fetchSavingItems()
+        async let debtsResult = supabaseManager.fetchDebts()
+        
+        goals = await goalsResult
+        savingsGoals = await savingsGoalsResult
+        plannedExpenses = await plannedResult
+        savings = await savingsItemsResult
+        debts = await debtsResult
     }
     
     // Computed property to combine all goals

@@ -1,10 +1,3 @@
-//
-//  MainTabView.swift
-//  MoneyGramm
-//
-//  Created by Mac on 07/07/25.
-//
-
 import SwiftUI
 
 struct MainTabView: View {
@@ -12,7 +5,6 @@ struct MainTabView: View {
     
     var body: some View {
         ZStack(alignment: .bottom) {
-            // Основной контент с плавным свайпом
             TabView(selection: $selectedTab) {
                 HomeView()
                     .tag(0)
@@ -20,116 +12,104 @@ struct MainTabView: View {
                 HistoryView()
                     .tag(1)
                 
-                // Пустой view для центральной кнопки добавления
-                Color.clear
+                GoalsView()
                     .tag(2)
                 
-                GoalsView()
+                AnalyticsView()
                     .tag(3)
                 
-                AnalyticsView()
-                    .tag(4)
-                
                 SettingsView()
-                    .tag(5)
+                    .tag(4)
             }
             .tabViewStyle(.page(indexDisplayMode: .never))
             .animation(.easeInOut(duration: 0.3), value: selectedTab)
             .safeAreaInset(edge: .bottom) {
-                // Создаём пространство для кастомной таб-бар
-                Color.clear.frame(height: 90)
+                Color.clear.frame(height: 80)
             }
             
-            // Современная таб-бар внизу
-            VStack(spacing: 0) {
-                // Тонкая линия-разделитель
-                Rectangle()
-                    .fill(Color.gray.opacity(0.2))
-                    .frame(height: 0.5)
-                
-                HStack(spacing: 0) {
-                    // Дом
-                    TabBarItem(
-                        icon: "house.fill",
-                        title: "Дом",
-                        isSelected: selectedTab == 0
-                    ) {
-                        withAnimation(.spring(response: 0.3, dampingFraction: 0.7)) {
-                            selectedTab = 0
-                        }
-                    }
-                    
-                    // История
-                    TabBarItem(
-                        icon: "clock.fill",
-                        title: "История",
-                        isSelected: selectedTab == 1
-                    ) {
-                        withAnimation(.spring(response: 0.3, dampingFraction: 0.7)) {
-                            selectedTab = 1
-                        }
-                    }
-                    
-                    // Центральная кнопка добавления транзакции
-                    AddTransactionButton()
-                    
-                    // Цели
-                    TabBarItem(
-                        icon: "target",
-                        title: "Цели",
-                        isSelected: selectedTab == 3
-                    ) {
-                        withAnimation(.spring(response: 0.3, dampingFraction: 0.7)) {
-                            selectedTab = 3
-                        }
-                    }
-                    
-                    // Аналитика
-                    TabBarItem(
-                        icon: "chart.bar.fill",
-                        title: "Аналитика",
-                        isSelected: selectedTab == 4
-                    ) {
-                        withAnimation(.spring(response: 0.3, dampingFraction: 0.7)) {
-                            selectedTab = 4
-                        }
-                    }
-                }
-                .padding(.horizontal, 8)
-                .padding(.top, 8)
-                .padding(.bottom, 8)
-                .background(
-                    // Размытый фон для современного вида
-                    Color(.systemBackground)
-                        .background(.ultraThinMaterial)
-                )
-            }
-            .background(.ultraThinMaterial)
-            .ignoresSafeArea(.keyboard, edges: .bottom)
+            customTabBar
             
-            // Плавающая кнопка для настроек
             VStack {
                 Spacer()
                 
                 HStack {
                     Spacer()
                     
-                    // Кнопка настроек
                     FloatingButton(
                         icon: "gearshape.fill",
                         title: "Настройки",
-                        isSelected: selectedTab == 5
+                        isSelected: selectedTab == 4
                     ) {
                         withAnimation(.spring(response: 0.3, dampingFraction: 0.7)) {
-                            selectedTab = 5
+                            selectedTab = 4
                         }
                     }
                     .padding(.trailing, 16)
                 }
-                .padding(.bottom, 100) // Отступ от нижней таб-бар
+                .padding(.bottom, 95)
             }
         }
         .ignoresSafeArea(.keyboard, edges: .bottom)
+    }
+    
+    private var customTabBar: some View {
+        VStack(spacing: 0) {
+            Rectangle()
+                .fill(Color.gray.opacity(0.15))
+                .frame(height: 0.5)
+            
+            HStack(spacing: 0) {
+                TabBarItem(
+                    icon: "house.fill",
+                    title: "Дом",
+                    isSelected: selectedTab == 0
+                ) {
+                    withAnimation(.spring(response: 0.3, dampingFraction: 0.7)) {
+                        selectedTab = 0
+                    }
+                }
+                
+                TabBarItem(
+                    icon: "clock.fill",
+                    title: "История",
+                    isSelected: selectedTab == 1
+                ) {
+                    withAnimation(.spring(response: 0.3, dampingFraction: 0.7)) {
+                        selectedTab = 1
+                    }
+                }
+                
+                AddTransactionButton()
+                
+                TabBarItem(
+                    icon: "target",
+                    title: "Цели",
+                    isSelected: selectedTab == 2
+                ) {
+                    withAnimation(.spring(response: 0.3, dampingFraction: 0.7)) {
+                        selectedTab = 2
+                    }
+                }
+                
+                TabBarItem(
+                    icon: "chart.bar.fill",
+                    title: "Аналитика",
+                    isSelected: selectedTab == 3
+                ) {
+                    withAnimation(.spring(response: 0.3, dampingFraction: 0.7)) {
+                        selectedTab = 3
+                    }
+                }
+            }
+            .padding(.horizontal, 8)
+            .padding(.top, 6)
+            .padding(.bottom, 2)
+        }
+        .background(
+            Color(.systemBackground)
+                .shadow(color: .black.opacity(0.06), radius: 8, x: 0, y: -4)
+                .ignoresSafeArea(edges: .bottom)
+        )
     }
 }
 
@@ -143,26 +123,23 @@ struct TabBarItem: View {
         Button(action: action) {
             VStack(spacing: 4) {
                 ZStack {
-                    // Активная подложка
                     if isSelected {
-                        RoundedRectangle(cornerRadius: 16)
-                            .fill(Color.blue.opacity(0.15))
-                            .frame(width: 64, height: 32)
+                        Capsule()
+                            .fill(AppTheme.income.opacity(0.15))
+                            .frame(width: 56, height: 30)
                             .transition(.scale.combined(with: .opacity))
                     }
                     
-                    // Иконка
                     Image(systemName: icon)
-                        .font(.system(size: isSelected ? 20 : 18, weight: isSelected ? .semibold : .medium))
-                        .foregroundColor(isSelected ? .blue : .secondary)
+                        .font(.system(size: isSelected ? 19 : 17, weight: isSelected ? .semibold : .medium))
+                        .foregroundColor(isSelected ? AppTheme.income : .secondary)
                         .scaleEffect(isSelected ? 1.1 : 1.0)
                 }
                 .animation(.spring(response: 0.3, dampingFraction: 0.6), value: isSelected)
                 
-                // Текст
                 Text(title)
                     .font(.system(size: 10, weight: isSelected ? .semibold : .medium))
-                    .foregroundColor(isSelected ? .blue : .secondary)
+                    .foregroundColor(isSelected ? AppTheme.income : .secondary)
                     .lineLimit(1)
                     .minimumScaleFactor(0.8)
             }
@@ -182,30 +159,22 @@ struct AddTransactionButton: View {
         }) {
             VStack(spacing: 4) {
                 ZStack {
-                    // Круглый фон
                     Circle()
-                        .fill(
-                            LinearGradient(
-                                gradient: Gradient(colors: [Color.blue, Color.blue.opacity(0.8)]),
-                                startPoint: .topLeading,
-                                endPoint: .bottomTrailing
-                            )
-                        )
-                        .frame(width: 56, height: 56)
-                        .shadow(color: .blue.opacity(0.3), radius: 8, x: 0, y: 4)
+                        .fill(AppTheme.primaryGradient)
+                        .frame(width: 52, height: 52)
+                        .shadow(color: AppTheme.income.opacity(0.35), radius: 10, x: 0, y: 4)
                     
-                    // Иконка плюса
                     Image(systemName: "plus")
-                        .font(.system(size: 24, weight: .semibold))
+                        .font(.system(size: 22, weight: .bold))
                         .foregroundColor(.white)
                 }
-                .scaleEffect(1.0)
+                .offset(y: -10)
                 
-                // Подпись
                 Text("Добавить")
                     .font(.system(size: 10, weight: .medium))
-                    .foregroundColor(.blue)
+                    .foregroundColor(AppTheme.income)
                     .lineLimit(1)
+                    .offset(y: -10)
             }
             .frame(maxWidth: .infinity)
         }
@@ -224,33 +193,28 @@ struct FloatingButton: View {
     
     var body: some View {
         Button(action: action) {
-            VStack(spacing: 6) {
+            VStack(spacing: 5) {
                 ZStack {
-                    // Круглый фон
                     Circle()
-                        .fill(isSelected ? Color.blue : Color(.systemGray5))
-                        .frame(width: 44, height: 44)
-                        .shadow(color: .black.opacity(0.1), radius: 4, x: 0, y: 2)
+                        .fill(isSelected ? AppTheme.primaryGradient : LinearGradient(colors: [Color(.systemGray5)], startPoint: .top, endPoint: .bottom))
+                        .frame(width: 42, height: 42)
+                        .shadow(color: isSelected ? AppTheme.income.opacity(0.3) : .black.opacity(0.08), radius: 6, x: 0, y: 3)
                     
-                    // Иконка
                     Image(systemName: icon)
-                        .font(.system(size: 18, weight: .medium))
+                        .font(.system(size: 17, weight: .medium))
                         .foregroundColor(isSelected ? .white : .secondary)
                 }
                 
-                // Подпись
                 Text(title)
-                    .font(.system(size: 10, weight: isSelected ? .semibold : .medium))
-                    .foregroundColor(isSelected ? .blue : .secondary)
+                    .font(.system(size: 9, weight: isSelected ? .semibold : .medium))
+                    .foregroundColor(isSelected ? AppTheme.income : .secondary)
                     .lineLimit(1)
-                    .minimumScaleFactor(0.8)
             }
         }
         .buttonStyle(ScaleButtonStyle())
     }
 }
 
-// Специальный стиль для центральной кнопки добавления
 struct AddButtonStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
@@ -259,7 +223,6 @@ struct AddButtonStyle: ButtonStyle {
     }
 }
 
-// Кастомный стиль кнопки с анимацией нажатия
 struct ScaleButtonStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
@@ -271,4 +234,4 @@ struct ScaleButtonStyle: ButtonStyle {
 
 #Preview {
     MainTabView()
-} 
+}

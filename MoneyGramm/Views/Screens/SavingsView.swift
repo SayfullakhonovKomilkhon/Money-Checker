@@ -1,10 +1,3 @@
-//
-//  SavingsView.swift
-//  MoneyGramm
-//
-//  Created by Mac on 09/07/25.
-//
-
 import SwiftUI
 
 struct SavingsView: View {
@@ -16,93 +9,77 @@ struct SavingsView: View {
     
     var body: some View {
         NavigationView {
-            ScrollView {
+            ScrollView(showsIndicators: false) {
                 VStack(spacing: 20) {
                     if isLoading {
-                        ProgressView("Загрузка...")
-                            .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        VStack(spacing: 16) {
+                            ProgressView().tint(AppTheme.income)
+                            Text("Загрузка...").font(.subheadline).foregroundColor(.secondary)
+                        }
+                        .frame(maxWidth: .infinity)
+                        .padding(.top, 60)
                     } else {
-                        // Общая сумма накоплений
                         totalSavingsCard
-                        
-                        // Цели накоплений
                         savingsGoalsSection
-                        
-                        // Накопления
                         savingsSection
                     }
                 }
-                .padding(.horizontal)
+                .padding(.horizontal, 16)
                 .padding(.top, 8)
-                .padding(.bottom, 20)
+                .padding(.bottom, 24)
             }
             .navigationTitle("Копилка")
             .navigationBarTitleDisplayMode(.large)
             .toolbar {
                 ToolbarItem(placement: .navigationBarTrailing) {
-                    Button(action: {
-                        showAddSaving = true
-                    }) {
-                        Image(systemName: "plus")
+                    Button(action: { showAddSaving = true }) {
+                        Image(systemName: "plus.circle.fill")
+                            .foregroundStyle(AppTheme.primaryGradient)
                     }
                 }
             }
             .sheet(isPresented: $showAddSaving) {
                 AddSavingView()
             }
-            .onAppear {
-                loadData()
-            }
+            .onAppear { loadData() }
         }
         .navigationViewStyle(StackNavigationViewStyle())
     }
     
     private var totalSavingsCard: some View {
-        VStack(spacing: 12) {
-            HStack {
-                Image(systemName: "banknote.fill")
-                    .font(.title2)
-                    .foregroundColor(.green)
+        GradientCard(gradient: LinearGradient(colors: [Color(hex: "0D2818"), Color(hex: "1A3A2A"), Color(hex: "0D3018")], startPoint: .topLeading, endPoint: .bottomTrailing)) {
+            VStack(spacing: 10) {
+                HStack {
+                    Image(systemName: "leaf.fill")
+                        .font(.title3)
+                        .foregroundColor(AppTheme.income)
+                    Text("Общие накопления")
+                        .font(.subheadline)
+                        .foregroundColor(.white.opacity(0.7))
+                    Spacer()
+                }
                 
-                Text("Общие накопления")
-                    .font(.headline)
-                    .foregroundColor(.primary)
-                
-                Spacer()
-            }
-            
-            HStack {
-                Text("₽\(totalSavingsAmount, specifier: "%.2f")")
-                    .font(.largeTitle)
-                    .fontWeight(.bold)
-                    .foregroundColor(.green)
-                
-                Spacer()
+                HStack {
+                    Text("$\(totalSavingsAmount, specifier: "%.2f")")
+                        .font(.system(size: 34, weight: .bold, design: .rounded))
+                        .foregroundColor(.white)
+                    Spacer()
+                }
             }
         }
-        .padding()
-        .background(Color(.systemGray6))
-        .cornerRadius(12)
     }
     
     private var savingsGoalsSection: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            HStack {
-                Text("Цели накоплений")
-                    .font(.headline)
-                
-                Spacer()
-            }
+        VStack(alignment: .leading, spacing: 14) {
+            SectionHeader(title: "Цели накоплений")
             
             if savingsGoals.isEmpty {
                 VStack(spacing: 12) {
                     Image(systemName: "target")
-                        .font(.largeTitle)
-                        .foregroundColor(.secondary)
-                    
+                        .font(.system(size: 36))
+                        .foregroundStyle(AppTheme.primaryGradient)
                     Text("Нет целей накоплений")
-                        .font(.subheadline)
-                        .foregroundColor(.secondary)
+                        .font(.subheadline).foregroundColor(.secondary)
                 }
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 20)
@@ -117,30 +94,23 @@ struct SavingsView: View {
     }
     
     private var savingsSection: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            HStack {
-                Text("Накопления")
-                    .font(.headline)
-                
-                Spacer()
-            }
+        VStack(alignment: .leading, spacing: 14) {
+            SectionHeader(title: "Накопления")
             
             if savings.isEmpty {
                 VStack(spacing: 12) {
                     Image(systemName: "banknote")
-                        .font(.largeTitle)
-                        .foregroundColor(.secondary)
-                    
+                        .font(.system(size: 36))
+                        .foregroundStyle(AppTheme.primaryGradient)
                     Text("Нет накоплений")
-                        .font(.subheadline)
-                        .foregroundColor(.secondary)
+                        .font(.subheadline).foregroundColor(.secondary)
                 }
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 20)
             } else {
                 LazyVStack(spacing: 12) {
                     ForEach(savings) { saving in
-                        SavingsCard(saving: saving)
+                        SavingsItemCard(saving: saving)
                     }
                 }
             }
@@ -153,22 +123,17 @@ struct SavingsView: View {
     
     private func loadData() {
         isLoading = true
-        
         Task {
             do {
                 async let goalsData = supabaseManager.fetchSavings()
-                
                 let fetchedGoals = await goalsData
-                
                 await MainActor.run {
                     self.savings = []
                     self.savingsGoals = fetchedGoals
                     self.isLoading = false
                 }
             } catch {
-                await MainActor.run {
-                    self.isLoading = false
-                }
+                await MainActor.run { self.isLoading = false }
             }
         }
     }
@@ -182,96 +147,83 @@ struct SavingsGoalCard: View {
     }
     
     var body: some View {
-        VStack(spacing: 12) {
-            HStack {
-                Text(goal.title)
-                    .font(.subheadline)
-                    .fontWeight(.medium)
+        GlassCard(padding: 16) {
+            VStack(spacing: 12) {
+                HStack {
+                    Text(goal.title).font(.subheadline.weight(.semibold))
+                    Spacer()
+                    Text("$\(goal.currentAmount, specifier: "%.0f") / $\(goal.targetAmount, specifier: "%.0f")")
+                        .font(.caption).foregroundColor(.secondary)
+                }
                 
-                Spacer()
+                GeometryReader { geo in
+                    ZStack(alignment: .leading) {
+                        RoundedRectangle(cornerRadius: 5).fill(Color(.systemGray5)).frame(height: 8)
+                        RoundedRectangle(cornerRadius: 5)
+                            .fill(AppTheme.primaryGradient)
+                            .frame(width: max(geo.size.width * progress, 0), height: 8)
+                    }
+                }
+                .frame(height: 8)
                 
-                Text("₽\(goal.currentAmount, specifier: "%.2f") / ₽\(goal.targetAmount, specifier: "%.2f")")
-                    .font(.caption)
-                    .foregroundColor(.secondary)
-            }
-            
-            ProgressView(value: progress)
-                .progressViewStyle(LinearProgressViewStyle(tint: .blue))
-            
-            HStack {
-                Text("\(Int(progress * 100))%")
-                    .font(.caption)
-                    .fontWeight(.medium)
-                    .foregroundColor(.blue)
-                
-                Spacer()
-                
-                Text("до \(goal.deadline)")
-                    .font(.caption)
-                    .foregroundColor(.secondary)
+                HStack {
+                    Text("\(Int(progress * 100))%")
+                        .font(.caption.weight(.bold)).foregroundColor(AppTheme.income)
+                    Spacer()
+                    Label("до \(goal.deadline)", systemImage: "calendar")
+                        .font(.caption2).foregroundColor(.secondary)
+                }
             }
         }
-        .padding()
-        .background(Color(.systemBackground))
-        .cornerRadius(8)
-        .shadow(color: .black.opacity(0.05), radius: 2, x: 0, y: 1)
     }
 }
 
-struct SavingsCard: View {
+struct SavingsItemCard: View {
     let saving: Saving
     
     var body: some View {
-        HStack {
-            VStack(alignment: .leading, spacing: 4) {
-                Text(saving.title)
-                    .font(.subheadline)
-                    .fontWeight(.medium)
+        GlassCard(padding: 16) {
+            HStack(spacing: 14) {
+                ZStack {
+                    RoundedRectangle(cornerRadius: 10)
+                        .fill(AppTheme.income.opacity(0.12))
+                        .frame(width: 40, height: 40)
+                    Image(systemName: "banknote.fill")
+                        .font(.body).foregroundColor(AppTheme.income)
+                }
                 
-                Text(saving.savingTypeDisplayName)
-                    .font(.caption)
-                    .foregroundColor(.secondary)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(saving.title).font(.subheadline.weight(.semibold))
+                    Text(saving.savingTypeDisplayName).font(.caption).foregroundColor(.secondary)
+                }
                 
-                Text(saving.createdAt)
-                    .font(.caption)
-                    .foregroundColor(.secondary)
+                Spacer()
+                
+                Text("$\(saving.amount, specifier: "%.2f")")
+                    .font(.subheadline.weight(.bold)).foregroundColor(AppTheme.income)
             }
-            
-            Spacer()
-            
-            Text("₽\(saving.amount, specifier: "%.2f")")
-                .font(.subheadline)
-                .fontWeight(.semibold)
-                .foregroundColor(.green)
         }
-        .padding()
-        .background(Color(.systemBackground))
-        .cornerRadius(8)
-        .shadow(color: .black.opacity(0.05), radius: 2, x: 0, y: 1)
     }
 }
 
-// Временная заглушка для AddSavingView
 struct AddSavingView: View {
     @Environment(\.dismiss) private var dismiss
     
     var body: some View {
         NavigationView {
-            VStack {
-                Text("Добавление накопления")
-                    .font(.title2)
-                
-                Text("Эта функция будет реализована позже")
-                    .foregroundColor(.secondary)
+            VStack(spacing: 20) {
+                Spacer()
+                Image(systemName: "wrench.and.screwdriver")
+                    .font(.system(size: 50))
+                    .foregroundStyle(AppTheme.primaryGradient)
+                Text("Добавление накопления").font(.title2.weight(.semibold))
+                Text("Эта функция будет реализована позже").foregroundColor(.secondary)
+                Spacer()
             }
             .navigationTitle("Новое накопление")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .navigationBarLeading) {
-                    Button("Отмена") {
-                        dismiss()
-                    }
-                }
+                ToolbarItem(placement: .navigationBarLeading) { Button("Отмена") { dismiss() } }
             }
         }
     }
@@ -279,4 +231,4 @@ struct AddSavingView: View {
 
 #Preview {
     SavingsView()
-} 
+}

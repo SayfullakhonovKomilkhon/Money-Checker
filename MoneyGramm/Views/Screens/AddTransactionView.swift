@@ -1,93 +1,54 @@
-//
-//  AddTransactionView.swift
-//  MoneyGramm
-//
-//  Created by Mac on 07/07/25.
-//
-
 import SwiftUI
 
 struct AddTransactionView: View {
     @StateObject private var supabaseManager = SupabaseManager.shared
-    @State private var amount: String = ""
+    @StateObject private var currencyManager = CurrencyManager.shared
+    @State private var amountText: String = ""
     @State private var selectedType: TransactionType = .expense
     @State private var selectedCategory: Category?
     @State private var categories: [Category] = []
     @State private var description: String = ""
     @State private var showNewCategorySheet = false
-    @State private var showSuccessAlert = false
     @State private var isSubmitting = false
+    @State private var errorMessage: String?
+    @State private var selectedCurrency: AppCurrency?
+    @State private var showCurrencyPicker = false
     @Environment(\.dismiss) private var dismiss
-    // @FocusState is a property wrapper that manages keyboard focus in SwiftUI
-    // It allows us to programmatically control which text field has focus
-    // The Field enum defines which fields can receive focus
-    // When focusedField is set to .amount, the amount field gets focus
-    // When set to .description, the description field gets focus
-    // When set to nil, no field has focus (keyboard is dismissed)
 
     private enum Field: Hashable {
         case amount, description
     }
     @FocusState private var focusedField: Field?
     
+    private var inputCurrency: AppCurrency {
+        selectedCurrency ?? currencyManager.primaryCurrency
+    }
+    
+    private var parsedAmount: Double? {
+        let cleaned = amountText
+            .replacingOccurrences(of: " ", with: "")
+            .replacingOccurrences(of: ",", with: ".")
+        return Double(cleaned)
+    }
+    
+    private var formattedPreview: String? {
+        guard let amount = parsedAmount, amount > 0 else { return nil }
+        return currencyManager.format(amount, currencyCode: inputCurrency.code)
+    }
+    
+    private var convertedAmount: Double? {
+        guard let amount = parsedAmount, amount > 0 else { return nil }
+        if inputCurrency.code == currencyManager.primaryCurrency.code { return nil }
+        return currencyManager.convertToPrimary(amount, from: inputCurrency.code)
+    }
+    
     var body: some View {
         NavigationView {
             Form {
-                // Amount and Type Section
-                Section(header: Text("Сумма и тип")) {
-                    TextField("0.00", text: $amount)
-                        .font(.system(size: 28, weight: .bold, design: .rounded))
-                        .keyboardType(.decimalPad)
-                        .focused($focusedField, equals: .amount)
-                    
-                    Picker("Тип транзакции", selection: $selectedType) {
-                        ForEach(TransactionType.allCases, id: \.self) { type in
-                            Text(type.displayName).tag(type)
-                        }
-                    }
-                    .pickerStyle(SegmentedPickerStyle())
-                }
-                
-                // Category Section
-                Section(header: Text("Категория")) {
-                    NavigationLink(destination: SelectCategoryView(selectedCategory: $selectedCategory, transactionType: selectedType)) {
-                        HStack {
-                            if let category = selectedCategory {
-                                Image(systemName: category.icon)
-                                    .foregroundColor(category.colorValue)
-                                Text(category.name)
-                            } else {
-                                Text("Выберите категорию")
-                                    .foregroundColor(.secondary)
-                            }
-                        }
-                    }
-                }
-                
-                // Description Section
-                Section(header: Text("Описание")) {
-                    TextField("Например: Обед в кафе", text: $description, axis: .vertical)
-                        .lineLimit(3...6)
-                        .focused($focusedField, equals: .description)
-                }
-                
-                // Submit Button
-                Section {
-                    Button(action: submitTransaction) {
-                        HStack {
-                            Spacer()
-                            if isSubmitting {
-                                ProgressView()
-                            } else {
-                                Text("Добавить транзакцию")
-                            }
-                            Spacer()
-                        }
-                    }
-                    .disabled(!canProceed || isSubmitting)
-                    .foregroundColor(.white)
-                    .listRowBackground(canProceed ? Color.blue : Color(.systemGray4))
-                }
+                amountSection
+                categorySection
+                descriptionSection
+                submitSection
             }
             .navigationTitle("Новая транзакция")
             .navigationBarTitleDisplayMode(.inline)
@@ -96,30 +57,172 @@ struct AddTransactionView: View {
                     Button("Отмена") { dismiss() }
                 }
             }
-            .alert("Транзакция добавлена!", isPresented: $showSuccessAlert) {
-                Button("OK") {
-                    resetForm()
+            .sheet(isPresented: $showCurrencyPicker) {
+                TransactionCurrencyPicker(selected: $selectedCurrency)
+            }
+        }
+    }
+    
+    // MARK: - Amount Section
+    
+    private var amountSection: some View {
+        Section(header: Text("Сумма и тип")) {
+            VStack(alignment: .leading, spacing: 8) {
+                HStack(alignment: .firstTextBaseline, spacing: 4) {
+                    Text(inputCurrency.symbol)
+                        .font(.system(size: 24, weight: .bold, design: .rounded))
+                        .foregroundColor(.secondary)
+                    
+                    TextField("0", text: $amountText)
+                        .font(.system(size: 32, weight: .bold, design: .rounded))
+                        .keyboardType(.decimalPad)
+                        .focused($focusedField, equals: .amount)
+                }
+                
+                if let preview = formattedPreview {
+                    Text(preview)
+                        .font(.caption.weight(.medium))
+                        .foregroundColor(.secondary)
+                }
+                
+                if let converted = convertedAmount {
+                    HStack(spacing: 4) {
+                        Image(systemName: "arrow.right.circle.fill")
+                            .font(.caption2)
+                            .foregroundColor(AppTheme.teal)
+                        
+                        Text("≈ \(currencyManager.format(converted))")
+                            .font(.caption.weight(.medium))
+                            .foregroundColor(AppTheme.teal)
+                    }
+                }
+            }
+            
+            HStack(spacing: 8) {
+                Button {
+                    showCurrencyPicker = true
+                } label: {
+                    HStack(spacing: 6) {
+                        Text(inputCurrency.flag)
+                        Text(inputCurrency.code)
+                            .font(.subheadline.weight(.medium))
+                        Image(systemName: "chevron.down")
+                            .font(.caption2)
+                    }
+                    .foregroundColor(.primary)
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 8)
+                    .background(
+                        Capsule()
+                            .fill(Color(.systemGray6))
+                    )
+                }
+                .buttonStyle(.borderless)
+                
+                if selectedCurrency != nil && selectedCurrency?.code != currencyManager.primaryCurrency.code {
+                    Button {
+                        selectedCurrency = nil
+                    } label: {
+                        HStack(spacing: 4) {
+                            Image(systemName: "xmark.circle.fill")
+                                .font(.caption)
+                            Text("Сброс")
+                                .font(.caption)
+                        }
+                        .foregroundColor(.secondary)
+                    }
+                    .buttonStyle(.borderless)
+                }
+            }
+            
+            Picker("Тип транзакции", selection: $selectedType) {
+                ForEach(TransactionType.allCases, id: \.self) { type in
+                    Text(type.displayName).tag(type)
+                }
+            }
+            .pickerStyle(SegmentedPickerStyle())
+        }
+    }
+    
+    private var categorySection: some View {
+        Section(header: Text("Категория")) {
+            NavigationLink(destination: SelectCategoryView(selectedCategory: $selectedCategory, transactionType: selectedType)) {
+                HStack {
+                    if let category = selectedCategory {
+                        ZStack {
+                            RoundedRectangle(cornerRadius: 8)
+                                .fill(category.colorValue.opacity(0.12))
+                                .frame(width: 32, height: 32)
+                            Image(systemName: category.icon)
+                                .font(.caption.weight(.semibold))
+                                .foregroundColor(category.colorValue)
+                        }
+                        Text(category.name)
+                    } else {
+                        Text("Выберите категорию")
+                            .foregroundColor(.secondary)
+                    }
                 }
             }
         }
     }
     
+    private var descriptionSection: some View {
+        Section(header: Text("Описание")) {
+            TextField("Например: Обед в кафе", text: $description, axis: .vertical)
+                .lineLimit(3...6)
+                .focused($focusedField, equals: .description)
+        }
+    }
+    
+    private var submitSection: some View {
+        Section {
+            Button(action: submitTransaction) {
+                HStack {
+                    Spacer()
+                    if isSubmitting {
+                        ProgressView().tint(.white)
+                    } else {
+                        Text("Добавить транзакцию")
+                            .fontWeight(.bold)
+                    }
+                    Spacer()
+                }
+            }
+            .disabled(!canProceed || isSubmitting)
+            .foregroundColor(.white)
+            .listRowBackground(
+                canProceed
+                    ? AnyView(AppTheme.primaryGradient)
+                    : AnyView(Color(.systemGray4))
+            )
+        }
+    }
+    
     private var canProceed: Bool {
-        !amount.isEmpty && Double(amount) != nil && Double(amount)! > 0 && selectedCategory != nil && !description.isEmpty
+        guard let amount = parsedAmount else { return false }
+        return amount > 0 && selectedCategory != nil && !description.isEmpty
     }
     
     private func submitTransaction() {
         guard let category = selectedCategory,
-              let amountValue = Double(amount) else { return }
+              let amount = parsedAmount, amount > 0 else { return }
+        
+        let finalAmount: Double
+        if inputCurrency.code != currencyManager.primaryCurrency.code {
+            finalAmount = currencyManager.convertToPrimary(amount, from: inputCurrency.code)
+        } else {
+            finalAmount = amount
+        }
         
         isSubmitting = true
-        focusedField = nil // Dismiss the keyboard
+        focusedField = nil
         
         let transaction = Transaction(
             id: UUID(),
-            userId: UUID(), // Will be replaced in SupabaseManager
+            userId: UUID(),
             categoryId: category.id,
-            amount: Double(amountValue),
+            amount: finalAmount,
             description: description,
             transactionDate: Date(),
             transactionType: selectedType,
@@ -132,24 +235,101 @@ struct AddTransactionView: View {
                 try await supabaseManager.addTransaction(transaction)
                 await MainActor.run {
                     isSubmitting = false
-                    showSuccessAlert = true
                     DataRefreshManager.shared.notifyTransactionAdded()
+                    dismiss()
                 }
             } catch {
                 await MainActor.run {
                     isSubmitting = false
-                    print("Error adding transaction: \(error)")
+                    errorMessage = "Ошибка: \(error.localizedDescription)"
+                }
+            }
+        }
+    }
+}
+
+// MARK: - Transaction Currency Picker
+
+struct TransactionCurrencyPicker: View {
+    @Binding var selected: AppCurrency?
+    @StateObject private var currencyManager = CurrencyManager.shared
+    @Environment(\.dismiss) private var dismiss
+    @State private var searchText = ""
+    
+    var body: some View {
+        NavigationView {
+            List {
+                Section {
+                    HStack(spacing: 10) {
+                        Image(systemName: "magnifyingglass").foregroundColor(.secondary)
+                        TextField("Поиск валюты...", text: $searchText)
+                    }
+                }
+                
+                Section("Ваша валюта") {
+                    currencyRow(currencyManager.primaryCurrency, isPrimary: true)
+                }
+                
+                Section("Другие валюты") {
+                    ForEach(filteredCurrencies) { currency in
+                        currencyRow(currency, isPrimary: false)
+                    }
+                }
+            }
+            .navigationTitle("Валюта операции")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .navigationBarTrailing) {
+                    Button("Готово") { dismiss() }
                 }
             }
         }
     }
     
-    private func resetForm() {
-        amount = ""
-        selectedCategory = nil
-        description = ""
+    private func currencyRow(_ currency: AppCurrency, isPrimary: Bool) -> some View {
+        Button {
+            if isPrimary {
+                selected = nil
+            } else {
+                selected = currency
+            }
+            dismiss()
+        } label: {
+            HStack(spacing: 12) {
+                Text(currency.flag).font(.title2)
+                
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(currency.code)
+                        .font(.headline).foregroundColor(.primary)
+                    Text(currency.name)
+                        .font(.caption).foregroundColor(.secondary)
+                }
+                
+                Spacer()
+                
+                if let rate = currencyManager.rates[currency.code], currency.code != "USD" {
+                    Text("1 USD = \(String(format: rate < 10 ? "%.4f" : "%.2f", rate))")
+                        .font(.caption2).foregroundColor(.secondary)
+                }
+                
+                let isSelected = isPrimary ? (selected == nil) : (selected?.code == currency.code)
+                if isSelected {
+                    Image(systemName: "checkmark.circle.fill")
+                        .foregroundColor(AppTheme.income)
+                }
+            }
+        }
+    }
+    
+    private var filteredCurrencies: [AppCurrency] {
+        let list = AppCurrency.all.filter { $0.code != currencyManager.primaryCurrency.code }
+        if searchText.isEmpty { return list }
+        let q = searchText.lowercased()
+        return list.filter { $0.code.lowercased().contains(q) || $0.name.lowercased().contains(q) }
     }
 }
+
+// MARK: - Select Category
 
 struct SelectCategoryView: View {
     @Binding var selectedCategory: Category?
@@ -165,6 +345,7 @@ struct SelectCategoryView: View {
             Section {
                 Button(action: { showNewCategorySheet = true }) {
                     Label("Создать новую категорию", systemImage: "plus.circle.fill")
+                        .foregroundColor(AppTheme.income)
                 }
             }
             
@@ -175,13 +356,19 @@ struct SelectCategoryView: View {
                         dismiss()
                     }) {
                         HStack {
-                            Image(systemName: category.icon)
-                                .foregroundColor(category.colorValue)
+                            ZStack {
+                                RoundedRectangle(cornerRadius: 8)
+                                    .fill(category.colorValue.opacity(0.12))
+                                    .frame(width: 32, height: 32)
+                                Image(systemName: category.icon)
+                                    .font(.caption.weight(.semibold))
+                                    .foregroundColor(category.colorValue)
+                            }
                             Text(category.name)
                             Spacer()
                             if selectedCategory?.id == category.id {
-                                Image(systemName: "checkmark")
-                                    .foregroundColor(.blue)
+                                Image(systemName: "checkmark.circle.fill")
+                                    .foregroundColor(AppTheme.income)
                             }
                         }
                         .foregroundColor(.primary)
@@ -192,37 +379,31 @@ struct SelectCategoryView: View {
         .navigationTitle("Категории")
         .sheet(isPresented: $showNewCategorySheet) {
             NewCategoryView(selectedType: transactionType) { newCategory in
-                categories.append(newCategory)
+                Task {
+                    try? await supabaseManager.addCategory(newCategory)
+                    categories = await supabaseManager.fetchCategories()
+                }
                 selectedCategory = newCategory
                 dismiss()
             }
         }
-        .task {
-            await loadCategories()
-        }
+        .task { await loadCategories() }
     }
     
-    private var filteredCategories: [Category] {
-        // Here you can add logic to filter categories based on transactionType
-        return categories
-    }
+    private var filteredCategories: [Category] { categories }
     
     private func loadCategories() async {
-        // В демо-режиме используем статические категории
-        categories = [
-            Category(id: UUID(), userId: UUID(), name: "Продукты", icon: "cart.fill", color: "#FF6B6B", createdAt: Date()),
-            Category(id: UUID(), userId: UUID(), name: "Транспорт", icon: "car.fill", color: "#4ECDC4", createdAt: Date()),
-            Category(id: UUID(), userId: UUID(), name: "Развлечения", icon: "gamecontroller.fill", color: "#45B7D1", createdAt: Date()),
-            Category(id: UUID(), userId: UUID(), name: "Здоровье", icon: "heart.fill", color: "#96CEB4", createdAt: Date()),
-            Category(id: UUID(), userId: UUID(), name: "Образование", icon: "book.fill", color: "#FECA57", createdAt: Date())
-        ]
+        categories = await supabaseManager.fetchCategories()
     }
 }
+
+// MARK: - New Category
 
 struct NewCategoryView: View {
     let selectedType: TransactionType
     let onCategoryCreated: (Category) -> Void
     
+    @StateObject private var supabaseManager = SupabaseManager.shared
     @Environment(\.dismiss) private var dismiss
     @State private var name = ""
     @State private var selectedIcon = "tag.fill"
@@ -230,7 +411,9 @@ struct NewCategoryView: View {
     
     private let availableIcons = [
         "tag.fill", "house.fill", "car.fill", "fork.knife", "gamecontroller.fill",
-        "heart.fill", "book.fill", "music.note", "phone.fill", "camera.fill"
+        "heart.fill", "book.fill", "music.note", "phone.fill", "camera.fill",
+        "cup.and.saucer.fill", "tshirt.fill", "airplane", "gift.fill", "creditcard.fill",
+        "stethoscope", "graduationcap.fill", "dumbbell.fill", "pawprint.fill", "leaf.fill"
     ]
     
     private let availableColors = [
@@ -251,11 +434,12 @@ struct NewCategoryView: View {
                             Button(action: { selectedIcon = icon }) {
                                 Image(systemName: icon)
                                     .font(.title2)
-                                    .foregroundColor(selectedIcon == icon ? .white : .blue)
+                                    .foregroundColor(selectedIcon == icon ? .white : AppTheme.accent)
                                     .frame(width: 40, height: 40)
-                                    .background(selectedIcon == icon ? Color.blue : Color.blue.opacity(0.1))
+                                    .background(selectedIcon == icon ? AppTheme.accent : AppTheme.accent.opacity(0.1))
                                     .clipShape(Circle())
                             }
+                            .buttonStyle(.borderless)
                         }
                     }
                     .padding(.vertical, 8)
@@ -269,10 +453,10 @@ struct NewCategoryView: View {
                                     .fill(Color(hex: color))
                                     .frame(width: 40, height: 40)
                                     .overlay(
-                                        Circle()
-                                            .stroke(selectedColor == color ? Color.primary : Color.clear, lineWidth: 3)
+                                        Circle().stroke(selectedColor == color ? Color.primary : Color.clear, lineWidth: 3)
                                     )
                             }
+                            .buttonStyle(.borderless)
                         }
                     }
                     .padding(.vertical, 8)
@@ -281,17 +465,12 @@ struct NewCategoryView: View {
             .navigationTitle("Новая категория")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .navigationBarLeading) {
-                    Button("Отмена") {
-                        dismiss()
-                    }
-                }
-                
+                ToolbarItem(placement: .navigationBarLeading) { Button("Отмена") { dismiss() } }
                 ToolbarItem(placement: .navigationBarTrailing) {
                     Button("Сохранить") {
                         let newCategory = Category(
                             id: UUID(),
-                            userId: UUID(),
+                            userId: supabaseManager.currentUser?.id,
                             name: name,
                             icon: selectedIcon,
                             color: selectedColor,
@@ -309,4 +488,4 @@ struct NewCategoryView: View {
 
 #Preview {
     AddTransactionView()
-} 
+}

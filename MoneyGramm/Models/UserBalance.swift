@@ -1,10 +1,3 @@
-//
-//  UserBalance.swift
-//  MoneyGramm
-//
-//  Created by Mac on 07/07/25.
-//
-
 import Foundation
 
 struct UserBalance: Codable, Identifiable {
@@ -23,10 +16,9 @@ struct UserBalance: Codable, Identifiable {
     }
 }
 
-// MARK: - Helper Extensions
 extension UserBalance {
     var formattedAmount: String {
-        balance.formatted(.currency(code: currency))
+        MoneyFormatter.shared.format(balance)
     }
     
     static let placeholder = UserBalance(
@@ -36,4 +28,4 @@ extension UserBalance {
         currency: "USD",
         updatedAt: Date()
     )
-} 
+}
